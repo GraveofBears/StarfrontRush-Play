@@ -111,6 +111,9 @@
       }
       const sizes = parts.sizes || [];
       const total = parts.size;
+      // every part starts with a few tag bytes, dropped here: a part that began with gzip's own signature was served by
+      // itch.io as "content-encoding: gzip", so the browser unpacked it on the way in ("bad part size")
+      const skip = parts.skip || 0;
       if (typeof DecompressionStream !== "undefined" && sizes.length === parts.files.length) {
         const ds = new DecompressionStream("gzip"), w = ds.writable.getWriter();
         const out = (async () => {
@@ -126,7 +129,7 @@
         })();
         let base = 0;
         for (let i = 0; i < parts.files.length; i++) {
-          await w.write(await getPart(parts.files[i], sizes[i], base, total, cache));
+          await w.write((await getPart(parts.files[i], sizes[i], base, total, cache)).subarray(skip));
           base += sizes[i];
         }
         await w.close();
@@ -139,7 +142,7 @@
           let b;
           if (size) b = await getPart(parts.files[i], size, base, total, cache);
           else { const r = await fetch(DIR + parts.files[i]); if (!r.ok) throw new Error("missing " + parts.files[i]); b = new Uint8Array(await r.arrayBuffer()); }
-          chunks.push(b); base += b.length; show(base, total, false);
+          chunks.push(b.subarray(skip)); base += b.length; show(base, total, false);
         }
         config.dataUrl = URL.createObjectURL(new Blob(chunks));
       }
